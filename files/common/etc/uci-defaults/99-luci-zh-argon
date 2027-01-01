@@ -1,5 +1,5 @@
 #!/bin/sh
-# 两个镜像共用：确保 Argon 为默认主题、界面语言锁定为简体中文
+# 确保 Argon 为默认主题、界面语言锁定为简体中文
 #
 # ImmortalWrt 的 luci-theme-argon 自带 30_luci-theme-argon，本脚本排在它之后兜底执行，
 # 覆盖「用户之前手动改过主题」「升级固件后主题回退」两种情况。

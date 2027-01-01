@@ -56,7 +56,10 @@ echo "==> 校验关键包确实来源于官方 feed"
 	| awk -F'\t' '{gsub(/[[:space:]]+$/, "", $1); if ($1 != "") print $1 "\t" $2}' \
 	> /tmp/feeds_list.tsv
 echo "    （官方 feed 共 $(wc -l </tmp/feeds_list.tsv) 个包）"
-for p in luci-theme-argon luci-app-argon-config luci-app-upnp luci-app-openclash; do
+# 注意：不要抄 luci-app-argon-config —— 它在 25.12 分支已被并入 luci-theme-argon
+# （上游 commit 8ca5c252 "luci-theme-argon: bump to 3.1.4" 之后 makefile 里只剩一个包）。
+# 2026-12-31 v25.12.3 构建就是因为这里还在要求它而失败。
+for p in luci-theme-argon luci-app-upnp luci-app-openclash; do
 	line=$(awk -F'\t' -v k="$p" '$1==k{print; exit}' /tmp/feeds_list.tsv)
 	if [ -n "$line" ]; then
 		echo "    OK  $(printf '%s' "$line" | sed 's/\t/  /')"
@@ -67,6 +70,13 @@ for p in luci-theme-argon luci-app-argon-config luci-app-upnp luci-app-openclash
 		exit 1
 	fi
 done
+
+# Argon 设置面板：25.12 起并入 luci-theme-argon 包，这里只是确认它到底在不在。
+if [ -f feeds/luci/themes/luci-theme-argon/root/usr/share/luci/menu.d/luci-app-argon-config.json ]; then
+	echo "    OK  luci-theme-argon 自带 Argon 设置面板（menu.d/luci-app-argon-config.json）"
+else
+	echo "    --  luci-theme-argon 内未见 Argon 设置面板菜单（若上游再次拆包属正常）"
+fi
 
 echo "==> 放置本仓库的本地包（OpenClash Meta 内核 + 4 个数据库）"
 rm -rf package/openclash-core-meta package/openclash-geo-db

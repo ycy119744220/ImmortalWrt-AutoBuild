@@ -69,6 +69,13 @@ else
 	echo "    FAIL    缺少 etc/uci-defaults/30_luci-theme-argon"
 	fail=$((fail + 1))
 fi
+# Argon 设置面板：25.12 上游起并入 luci-theme-argon（独立包 luci-app-argon-config 已消失）。
+# 这只是提示，不算失败 —— 包含在主题包里最好，没带也只是少个设置页。
+if grep -q 'luci/menu\.d/luci-app-argon-config\.json$' "$LIST"; then
+	echo "    OK      Argon 设置面板（luci-app-argon-config.json 随主题包带入）"
+else
+	echo "    --      未见 Argon 设置面板菜单（主题包未带，非致命）"
+fi
 if grep -q '^usr/lib/lua/luci/i18n/.*zh' "$LIST" || grep -q '^usr/share/ucode/luci/i18n/.*zh' "$LIST"; then
 	echo "    OK      中文语言包"
 else

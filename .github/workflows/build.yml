@@ -1,6 +1,7 @@
 name: build
 
-# 编译 ImmortalWrt x86_64，产出「普通版」与「preconfigured 预配置版」并发布到本仓库 Releases
+# 编译 ImmortalWrt x86_64，发布单一镜像（出厂默认配置）到本仓库 Releases
+# 2027-01-01 起不再产出 preconfigured 预配置版，只留普通版。
 on:
   workflow_dispatch:
     inputs:
@@ -125,7 +126,7 @@ jobs:
           ./scripts/prepare_config.sh config/x86_64.config config/ci-extra.config /tmp/base.config
           cp /tmp/base.config openwrt/.config
           cd openwrt
-          # 注入两个镜像共用的首启脚本（Argon + 中文）
+          # 注入首启脚本（Argon + 中文）
           mkdir -p files
           cp -a ../files/common/. files/
           make defconfig
@@ -269,14 +270,8 @@ jobs:
       - name: 固件自检
         run: ./scripts/verify_firmware.sh
 
-      - name: 生成预配置版镜像
-        run: |
-          set -euo pipefail
-          ./scripts/make_preconfigured.sh "${{ steps.ver.outputs.tag }}" \
-            files/preconfigured release-out
-
       - name: 收集产物
-        run: ./scripts/collect.sh "${{ steps.ver.outputs.tag }}" release-out release-out
+        run: ./scripts/collect.sh "${{ steps.ver.outputs.tag }}" release-out
 
       - name: 保存 .config 作为 artifact
         uses: actions/upload-artifact@v7
@@ -331,13 +326,12 @@ jobs:
           本 Release 的 tag 与上游 tag 一致（\`${TAG}\`），可直接对应上游发布版本。
           固件文件名中的版本号由编译产物决定，实际见下方附件。
 
-          ### 产物（共 2 个）
+          ### 产物（共 1 个）
           | 文件 | 说明 |
           |---|---|
-          | \`*-ext4-combined-efi.img.gz\` | 普通版，出厂默认配置 |
-          | \`*-ext4-combined-efi-preconfigured.img.gz\` | 预配置版，额外带初始网络/租约/转发/UPnP |
+          | \`*-ext4-combined-efi.img.gz\` | 出厂默认配置，刷完自己配网络 |
 
-          ### 两个镜像都包含
+          ### 镜像包含
           - 默认简体中文界面
           - 默认 Argon 主题（含主题设置页）
           - UPnP（miniupnpd-nftables）
@@ -347,18 +341,7 @@ jobs:
           - 已移除「挂载点」菜单
           - 已移除 LuCI 主页 Dashboard（首页由「状态 → 概览」接管）
           - 仅保留 igc（i225/i226）等必要网卡驱动；已剔除 e1000/e1000e 与全部显卡驱动
-          - 系统分区 512MB（rootfs 实际占用约 155MB）
-
-          ### 预配置版额外内容
-          - LAN \`192.168.1.1/24\`，DHCP 池 \`.100-.199\`，租期 12h
-          - WAN 为 PPPoE 模板（账号密码留空）
-          - 4 条静态租约
-          - 1 条端口转发：UDP \`8888\` → \`192.168.88.254:8888\`（Synology_VPN）
-          - UPnP 开启，时区 Asia/Shanghai
-
-          > 静态租约与端口转发写的是 \`192.168.88.x\`，只有 LAN 处于 \`192.168.88.0/24\` 时才生效。
-          > 把 LAN 改为 \`192.168.88.1\` 后立即生效。
-
+          - 系统分区 512MB（rootfs 实际占用约 160MB）
           ### 校验值
           见本次构建日志的 \`Checksums\` 步骤。
 

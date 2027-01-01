@@ -2,18 +2,17 @@
 
 自动跟踪 [immortalwrt/immortalwrt](https://github.com/immortalwrt/immortalwrt) 的最新**正式版** tag，编译 x86_64 固件，并发布到本仓库 Releases。
 
-默认**简体中文** + **Argon 主题（含 `luci-app-argon-config` 设置面板）**，内置 **UPnP**、**OpenClash（含 Mihomo 内核与四个数据库）**、**WireGuard**、**DDNS-Go**，已移除**挂载点**功能（`block-mount` / `automount`）。
+默认**简体中文** + **Argon 主题（设置面板已并入主题包）**，内置 **UPnP**、**OpenClash（含 Mihomo 内核与四个数据库）**、**WireGuard**、**DDNS-Go**，已移除**挂载点**功能（`block-mount` / `automount`）。
 
 ## 发布产物
 
-每次编译**只发布 2 个文件**：
+每次编译**只发布 1 个文件**：
 
 | 文件 | 说明 |
 |---|---|
-| `immortalwrt-<ver>-x86-64-generic-ext4-combined-efi.img.gz` | 普通版，出厂默认配置 |
-| `immortalwrt-<ver>-x86-64-generic-ext4-combined-efi-preconfigured.img.gz` | 预配置版，额外带初始网络 / 静态租约 / 端口转发 / UPnP |
+| `immortalwrt-<ver>-x86-64-generic-ext4-combined-efi.img.gz` | 出厂默认配置，刷完自己配网络 |
 
-两个镜像**都**是简体中文 + Argon 主题，区别只在初始网络配置。
+> 2027-01-01 起不再产出 `-preconfigured` 预配置版（`90-preconfigured` 脚本、`files/preconfigured`、`make_preconfigured.sh` 已全部删除），只留一个默认版本。
 
 `.config` 只留在 Actions artifact；SHA256 打印在 `Checksums` 步骤日志里。
 
@@ -22,7 +21,7 @@
 | 工作流 | 触发 | 行为 |
 |---|---|---|
 | `check-upstream.yml` | 每天 UTC 20:00 / 推送到 main / 手动 | 取上游最新 `vX.Y.Z`（**排除 rc / beta / alpha / snapshot**），与已有 Release 比对，**有新版本才编译** |
-| `build.yml` | 被上游检测调用 / 手动（可指定 tag） | 编译 + 双镜像 + 发布 Release |
+| `build.yml` | 被上游检测调用 / 手动（可指定 tag） | 编译 + 发布 Release（单一镜像） |
 | `fetch-check.yml` | 改到 `package/**` / 手动 | **1-3 分钟**：只验证内核与四个数据库能否下载、映射、校验 |
 | `preflight.yml` | 改到 config/scripts/package/files / 手动 | **8-12 分钟**：不编译，验证整条配置链 + 两个本地包能构建 |
 | `keepalive.yml` | 每月 1 号 / 手动 | 只提交一个带时间戳的 `.keepalive`，**不编译不发布**，几秒结束 |
@@ -33,21 +32,6 @@
 
 - **挂载点**：`luci-app-fstab` / `block-mount` 显式 `=n`。ImmortalWrt 25.12 已把 `block-mount` 并入 `fstools`、LuCI 无 fstab 应用，该菜单天然不存在，`=n` 只是防上游回退。
 - **网卡驱动**：只留 `kmod-igc`（Intel i220/i225/i226 全系 2.5G，**i225 与 i226 是同一个驱动**）与 `kmod-e1000` / `kmod-e1000e` / `kmod-virtio-net`。**显卡驱动全部移除**。真正的剔除在 `scripts/trim_x86.py`，因为 x86 的 `64.mk` 会用 `DEVICE_PACKAGES` 强制注入驱动，`.config` 清不干净。完整对照表见 [`docs/drivers.md`](docs/drivers.md)。
-
-## 预配置版包含什么
-
-仅 `-preconfigured` 镜像包含，写入 `/etc/uci-defaults/90-preconfigured`，首启执行一次：
-
-- LAN `192.168.1.1/24`，DHCP 池 `192.168.1.100-199`，租期 12h
-- WAN 为 PPPoE 模板（账号密码留空，登录后填）
-- 4 条静态租约：`Yang-PC .88`、`IQOO-12 .89`、`AX6000 .2`、`AX6000-2 .3`
-- 5 条端口转发（全部 TCP → `192.168.88.254`）：8890 / 8888 / 6690 / 443 / 9999
-- UPnP 开启：IGD + NAT-PMP + PCP + IGDv1 兼容，下行 1024、上行 512 kB/s
-- 时区 `Asia/Shanghai`，NTP 指向国内源
-
-> **注意**：静态租约与端口转发写的是 `192.168.88.x`，只有 LAN 处于 `192.168.88.0/24` 时才生效。
-> 当前 LAN 是 `192.168.1.1/24` 时这两组配置会被 dnsmasq / firewall 忽略（不报错、也不生效）。
-> 把 LAN 改成 `192.168.88.1` 后立即生效，无需改其它配置。
 
 ## OpenClash：内核与数据库为什么要自己打进固件
 
@@ -96,7 +80,7 @@ OpenClash 的 `install.sh` 只在**运行时**联网下载内核和数据库，�
     > 推论：**凡是会联网/带引号的构建逻辑，都不要写在 Makefile 的 recipe 里**。Makefile 只负责声明，逻辑交给脚本。
 18. **Argon 3.0.0 把 CSS 挪了位置**：2.x 是 `www/luci-static/argon/cascade.css`，3.0.0 起（`immortalwrt/luci` commit `ebc4118`，2026-10-21）改成 `www/luci-static/argon/css/cascade.css`。自检脚本写死旧路径，于是**主题明明编进固件了却报"缺 CSS"**（实测 CI run 40413422355，编译本身 72 分钟全绿，卡在自检）。现改为两个路径任一命中即算通过，并额外断言 `etc/uci-defaults/30_luci-theme-argon` 存在（证明默认主题真的被设成 argon）。
 19. **别用 `grep 'rwxr-xr-x'` 判权限**：`tar -tv` 打出来的是 `-rwxr-xr-x`，**前面带文件类型字符 `-`**，写死 `rwxr-xr-x` 会命中（因为是子串），但只要有人加了 `^` 锚点就全挂；反过来用 `grep -q 'rwxr-xr-x'` 又会被 `-rwxr-xr-x` 和 `drwxr-xr-x` 同时命中。正确做法是取 `awk 'NR==1{print $1}'` 出来做**精确** `case` 匹配，并把「644 也算可接受」写进白名单 —— `/etc/uci-defaults` 下的脚本被归一化成 644 时 rc 照样会 fork 执行，判 755 会误杀。
-20. **`collect.sh` 找错目录 + 先删后找，双杀**（run 40423268809，编译 56 分钟全绿却卡在"收集产物"）：
+20. **`collect.sh` 找错目录 + 先删后找，双杀**（run 40423268809，编译 56 分钟全绿却卡在"收集产物"）〔**已废弃**：预配置版 2027-01-01 取消，`make_preconfigured.sh` 与 `files/preconfigured` 已删，以下为历史记录〕：
     - **找错目录**：`make_preconfigured.sh` 产出在 `release-out/`，`collect.sh` 却去 `openwrt/bin/targets/x86/64/` 找 `*-preconfigured.img.gz`。日志里预配置镜像明明已生成并 `gzip -t` 通过，收集阶段却报"未产出"。
     - **先删后找**：`rm -f "$OUT"/*.img.gz` 在查找之前执行，而输出目录和预配置暂存目录是**同一个** `release-out` —— 就算路径改对了，也会先把待收集的文件删掉再报缺失。
     修法：预配置版在两个位置都找（`$PRESTAGE` 优先，`$BIN` 兜底）；清理只删**不带 `preconfigured`** 的 `.img.gz`；拷贝顺序改成"先拿预配置版，再写普通版"，并用 `$PREOUT != $pre` 跳过同文件自拷贝（否则 `cp: are the same file` 会让 `set -e` 直接退出）。三种场景已本地回归：原地、历史路径、真缺失（真缺失时打印两个查找路径 + 目录内容后 `exit 1`）。
@@ -305,9 +289,9 @@ OpenClash 的 `install.sh` 只在**运行时**联网下载内核和数据库，�
 
 任一失败都会让 job 变红、不发 Release：
 
-1. `verify_config.py`：Argon 主题 + 设置工具 / 中文 / UPnP / OpenClash 三件套 / 依赖 / **`kmod-igc`(i225+i226)** / **WireGuard 三件套** / **DDNS-Go 两件套** 必须 `=y`（WireGuard、DDNS-Go 与 ccache 属 `MUST_Y_STRICT` 组，**符号不存在也算 FAIL**，其余项只 WARN）；`luci-app-fstab`、`block-mount`、`automount`、`RUBY_ENABLE_YJIT` 必须关闭。`DEFAULT_block-mount` / `DEFAULT_automount` 只打 `NOTE` 不计失败（它们是 `select` 强制项，`.config` 里改不动，实际靠 `trim_x86.py` 改 target Makefile）。**符号不存在只告警不失败**（kconfig 对未被引用的符号不写任何行）。
-2. `verify_firmware.sh`：rootfs 里必须真有 Argon 资源、中文语言包、`clash_meta`（>20MB）、四个库（体积下限）、`wireguard.ko` + `wg` + netifd 协议 + LuCI 前端 + 加密原语、**`ddns-go` 二进制（>3MB）+ init + UCI + LuCI 菜单/视图**、首启脚本 755；同时断言 **不含** `luci-mod-dashboard` / `e1000`、`e1000e` / `i915` 固件，且 rootfs 体积放得进 512MB 分区；普通版不得含预配置脚本。
-3. `make_preconfigured.sh`：注入后必须能在镜像里定位 rootfs 分区（靠 `/etc/openwrt_release` 而非 `/dev/ 第一个 ext4`）、`90-preconfigured` 权限 755，gzip 完整性通过。
+1. `verify_config.py`：Argon 主题 / 中文 / UPnP / OpenClash 三件套 / 依赖 / **`kmod-igc`(i225+i226)** / **WireGuard 三件套** / **DDNS-Go 两件套** 必须 `=y`（WireGuard、DDNS-Go 与 ccache 属 `MUST_Y_STRICT` 组，**符号不存在也算 FAIL**，其余项只 WARN）；`luci-app-fstab`、`block-mount`、`automount`、`RUBY_ENABLE_YJIT` 必须关闭。`DEFAULT_block-mount` / `DEFAULT_automount` 只打 `NOTE` 不计失败（它们是 `select` 强制项，`.config` 里改不动，实际靠 `trim_x86.py` 改 target Makefile）。**符号不存在只告警不失败**（kconfig 对未被引用的符号不写任何行）。
+2. `verify_firmware.sh`：rootfs 里必须真有 Argon 资源、中文语言包、`clash_meta`（>20MB）、四个库（体积下限）、`wireguard.ko` + `wg` + netifd 协议 + LuCI 前端 + 加密原语、**`ddns-go` 二进制（>3MB）+ init + UCI + LuCI 菜单/视图**、首启脚本 755；同时断言 **不含** `luci-mod-dashboard` / `e1000`、`e1000e` / `i915` 固件，且 rootfs 体积放得进 512MB 分区。
+3. `feeds.sh`：三个关键包（luci-theme-argon / luci-app-upnp / luci-app-openclash）必须在官方 feed 列表里；Argon 设置面板自 25.12 起并入主题包（`luci-app-argon-config` 不再是独立包）。
 4. `make` 全程 `set -o pipefail`，失败即红并上传 `build.log`。
 
 ## 自定义
